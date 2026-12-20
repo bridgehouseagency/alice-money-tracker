@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Alice Money Tracker</title>
-<meta name="claude:search" content="A personal budgeting app locked behind a four-digit PIN. You enter monthly income and expenses, split income into saving, spending and investing percentages, log transactions, see a five-year savings and investing forecast, and split savings into named goals with targets, and view a pie chart of spending by category. Deep blue keypad lock screen, then a clean white zero-based budget planner similar to envelope-style budget apps.">
+<meta name="description" content="A personal budgeting app locked behind a four-digit PIN. You enter monthly income and expenses, split income into saving, spending and investing percentages, log transactions, see a five-year savings and investing forecast, and split savings into named goals with targets, and view a pie chart of spending by category. Deep blue keypad lock screen, then a clean white zero-based budget planner similar to envelope-style budget apps.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Spectral:wght@500;600&display=swap">
 <style>
@@ -45,17 +45,33 @@ button{cursor:pointer}
 .lk{background:none;border:0;color:#d6dbff;text-decoration:underline;margin-top:14px;min-height:44px}
 #resetBox{margin-top:12px;background:#ffffff14;border-radius:12px;padding:14px;font-size:15px}
 #resetBox button{margin:10px 6px 0;min-height:44px;padding:0 16px;border-radius:10px;border:0}
+#authBox{display:grid;gap:10px;margin-top:24px;text-align:left}
+#authBox.hide,#dots.hide{display:none}
+#authBox input,#rPass{width:100%;min-height:48px;border-radius:10px;border:0;padding:0 14px;font-size:16px;background:#fff;color:#14110f}
+#rPass{margin-top:10px}
+.abtn{min-height:48px;border-radius:10px;border:0;background:#fff;color:#1d2bd8;font-weight:700;font-size:16px}
+.abtn:disabled{opacity:.6}
+#authBox .lk{margin:0;text-align:center}
 </style>
 <section id="lock">
   <div class="box">
     <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#fff"/><path d="M32 14v36M40 21c-2-3-5-4-8-4-5 0-9 3-9 7 0 9 18 5 18 14 0 4-4 7-9 7-4 0-7-1-9-4" fill="none" stroke="#1d2bd8" stroke-width="5" stroke-linecap="round"/></svg>
     <h1>Alice Money Tracker</h1>
     <p id="lockTitle">Opening your budget…</p>
+    <form id="authBox" class="hide">
+      <input type="email" id="aEmail" autocomplete="email" placeholder="Email" aria-label="Email" required>
+      <input type="password" id="aPass" autocomplete="current-password" placeholder="Password (6+ characters)" aria-label="Password" minlength="6" required>
+      <button class="abtn" type="submit" id="aGo">Sign in</button>
+      <button class="lk" type="button" id="aSwitch">New here? Create an account</button>
+      <button class="lk" type="button" id="aForgot">Forgot password?</button>
+    </form>
     <div class="dots" id="dots" aria-live="polite"><i></i><i></i><i></i><i></i></div>
     <div class="pad hide" id="pad"></div>
     <div id="lockMsg" role="status"></div>
     <button class="lk hide" id="forgot" type="button">Forgot PIN?</button>
-    <div id="resetBox" class="hide">Reset your PIN? Your budget stays saved; you'll just choose a new PIN.<br>
+    <button class="lk hide" id="retry" type="button">Try again</button>
+    <div id="resetBox" class="hide">To reset your PIN, enter your account password. Your budget stays saved.
+      <input type="password" id="rPass" autocomplete="current-password" placeholder="Account password" aria-label="Account password"><br>
       <button id="resetYes" type="button" style="background:#fff;color:#1d2bd8">Reset PIN</button><button id="resetNo" type="button" style="background:#ffffff26;color:#fff">Cancel</button></div>
   </div>
 </section>
@@ -92,6 +108,7 @@ input[type=range]{width:100%;accent-color:var(--blue)}
       <div class="nm"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#fff"/><path d="M32 14v36M40 21c-2-3-5-4-8-4-5 0-9 3-9 7 0 9 18 5 18 14 0 4-4 7-9 7-4 0-7-1-9-4" fill="none" stroke="#1d2bd8" stroke-width="5" stroke-linecap="round"/></svg>Alice Money Tracker</div>
       <span id="saveState"></span>
       <button id="lockBtn" type="button">Lock</button>
+      <button id="outBtn" type="button" style="background:none;border:0;color:#d6dbff;min-height:40px;text-decoration:underline">Sign out</button>
     </div>
     <nav id="tabs"><a href="#budget" data-t="budget">Budget</a><a href="#roadmap" data-t="roadmap">Financial Roadmap</a><a href="#insights" data-t="insights">Insights</a></nav>
   </header>
@@ -294,6 +311,7 @@ th{font-size:13px;color:var(--mut);font-weight:600}
 <footer id="foot">Designed by Sensei</footer>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -316,32 +334,36 @@ const DEF={pinHash:null,split:{save:20,spend:60,invest:20},road:{income:null,sav
 
 const S={settings:null,months:{},key:thisKey,tab:'budget',mode:'local',db:null,base:'',unlocked:false};
 
-/* ---------- storage ---------- */
-async function connect(){
-  try{
-    const c=window.claude;
-    if(!c?.use)return;
-    const r=await Promise.race([Promise.all([c.use('db'),c.use('user')]),new Promise(res=>setTimeout(()=>res(null),10000))]);
-    if(r&&r[0]&&r[1]){const id=await r[1].id();if(id){S.db=r[0];S.base='data/users/'+id;S.mode='cloud'}}
-  }catch(e){}
+/* ---------- storage (Supabase) ---------- */
+const SB_URL='https://bpoipyyxjyxjqrrmtkcq.supabase.co',SB_KEY='sb_publishable_yOQjFlRNcKhoReD9vNPvpw_ILK9fRpx';
+const isRecovery=/type=recovery/.test(location.hash);
+let sb=null,me=null;
+function connect(){
+  if(!window.supabase)throw new Error('lib');
+  sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
+  S.mode='cloud';
 }
-const pathOf=n=>n==='settings'?S.base+'/settings':S.base+'/settings/months/'+n.slice(2);
 async function readDoc(n){
-  if(S.mode==='cloud'){const s=await S.db.doc(pathOf(n)).get();return{exists:s.exists,data:s.exists?structuredClone(s.data()):null,cache:!!s.metadata?.fromCache}}
-  let v=null;try{v=JSON.parse(localStorage.getItem('amt:'+n))}catch(e){}
-  return{exists:!!v,data:v,cache:false};
+  const{data,error}=await sb.from('budget_docs').select('data').eq('name',n).maybeSingle();
+  if(error)throw error;
+  return{exists:!!data,data:data?structuredClone(data.data):null,cache:false};
 }
-const timers={},chain={};
+async function writeDoc(n,obj){
+  const{error}=await sb.from('budget_docs').upsert({user_id:me.id,name:n,data:obj,updated_at:new Date().toISOString()},{onConflict:'user_id,name'});
+  if(error)throw error;
+}
+const timers={},chain={},seq={},pend=new Set();
 function save(n,obj){
   $('#saveState').textContent='Saving…';
+  seq[n]=(seq[n]||0)+1;const my=seq[n];pend.add(n);
   clearTimeout(timers[n]);
   timers[n]=setTimeout(()=>{
     const copy=JSON.parse(JSON.stringify(obj));
     chain[n]=(chain[n]||Promise.resolve()).then(async()=>{
-      if(S.mode==='cloud')await S.db.doc(pathOf(n)).set(copy);
-      else localStorage.setItem('amt:'+n,JSON.stringify(copy));
-      $('#saveState').textContent=S.mode==='cloud'?'Saved':'Saved on this device';
-    }).catch(()=>{$('#saveState').textContent='Couldn’t save — check your connection'});
+      await writeDoc(n,copy);
+      if(seq[n]===my)pend.delete(n);
+      if(!pend.size)$('#saveState').textContent='Synced';
+    }).catch(()=>{$('#saveState').textContent='Couldn’t save — check your internet'});
   },500);
 }
 const saveSettings=()=>save('settings',S.settings);
@@ -354,10 +376,12 @@ async function loadMonth(k){
 }
 async function loadAllMonths(){
   try{
-    if(S.mode==='cloud'){const q=await S.db.collection(S.base+'/settings/months').get();q.docs.forEach(d=>{const k=d.id;if(!S.months[k]||S.months[k]._new&&!S.months[k].tx.length&&!S.months[k].items.length)S.months[k]=Object.assign({income:[],items:[],tx:[]},structuredClone(d.data()))})}
-    else for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('amt:m:')){const m=k.slice(6);if(!S.months[m])S.months[m]=JSON.parse(localStorage.getItem(k))}}
+    const{data,error}=await sb.from('budget_docs').select('name,data').like('name','m:%');
+    if(error)throw error;
+    data.forEach(d=>{const k=d.name.slice(2),m=S.months[k];if(!m||m._new&&!m.tx.length&&!m.items.length&&!m.income.length)S.months[k]=Object.assign({income:[],items:[],tx:[]},d.data)});
   }catch(e){}
 }
+const merge=d=>({...DEF,...d,split:{...DEF.split,...(d.split||{})},road:{...DEF.road,...(d.road||{})},goals:d.goals||[]});
 
 /* ---------- PIN lock ---------- */
 let pin='',pinMode='enter',firstPin='';
@@ -370,7 +394,7 @@ function setLock(mode,msg){
   pinMode=mode;pin='';drawDots();
   $('#lockTitle').textContent={create:'Create a 4-digit PIN to protect your budget',confirm:'Type the same PIN again',enter:'Enter your PIN'}[mode];
   $('#lockMsg').textContent=msg||'';
-  $('#pad').classList.remove('hide');
+  $('#pad').classList.remove('hide');$('#dots').classList.remove('hide');$('#authBox').classList.add('hide');$('#retry').classList.add('hide');
   $('#forgot').classList.toggle('hide',mode!=='enter');
   $('#resetBox').classList.add('hide');
 }
@@ -392,10 +416,15 @@ async function press(k){
   else{shake();setTimeout(()=>setLock('enter','Wrong PIN. Try again.'),300)}
 }
 $('#pad').addEventListener('click',e=>{const b=e.target.closest('button');if(b)press(b.dataset.k)});
-addEventListener('keydown',e=>{if(S.unlocked)return;if(/^[0-9]$/.test(e.key))press(e.key);else if(e.key==='Backspace')press('⌫')});
+addEventListener('keydown',e=>{if(S.unlocked||e.target.matches?.('input'))return;if(/^[0-9]$/.test(e.key))press(e.key);else if(e.key==='Backspace')press('⌫')});
 $('#forgot').onclick=()=>$('#resetBox').classList.remove('hide');
 $('#resetNo').onclick=()=>$('#resetBox').classList.add('hide');
-$('#resetYes').onclick=()=>{S.settings.pinHash=null;saveSettings();setLock('create','PIN cleared. Choose a new one.')};
+$('#resetYes').onclick=async()=>{
+  const pw=$('#rPass').value;if(!pw){$('#lockMsg').textContent='Enter your account password first.';return}
+  const{error}=await sb.auth.signInWithPassword({email:me.email,password:pw});$('#rPass').value='';
+  if(error){$('#lockMsg').textContent='That password isn’t right.';return}
+  S.settings.pinHash=null;saveSettings();setLock('create','PIN cleared. Choose a new one.');
+};
 function lock(){S.unlocked=false;$('#app').classList.add('hide');$('#lock').classList.remove('hide');setLock('enter')}
 $('#lockBtn').onclick=lock;
 let idle;const bump=()=>{clearTimeout(idle);if(S.unlocked)idle=setTimeout(lock,10*60*1000)};
@@ -403,7 +432,7 @@ let idle;const bump=()=>{clearTimeout(idle);if(S.unlocked)idle=setTimeout(lock,1
 async function unlock(){
   S.unlocked=true;
   $('#lock').classList.add('hide');$('#app').classList.remove('hide');
-  $('#saveState').textContent=S.mode==='cloud'?'Saved to your account':'Saving on this device only';
+  $('#saveState').textContent='Synced';
   bump();await showTab();
 }
 
@@ -643,21 +672,69 @@ function renderInsights(){
   $('#pvList').innerHTML=cats.length?cats.map(c=>{const s=by[c]||0,p=pl[c]||0;return `<div class="pv"><span style="font-weight:600">${esc(c)}</span><div class="t"><span style="width:${s/mx*100}%;background:${s>p?'var(--bad)':catColor(c)}"></span>${p?`<em style="left:calc(${p/mx*100}% - 2px)"></em>`:''}</div><span>${money0(s)} <span class="mut small">/ ${money0(p)}</span></span></div>`}).join(''):'<p class="mut">Nothing to compare yet.</p>';
 }
 
-/* ---------- boot ---------- */
-async function start(d){
-  if(d?.tab)S.tab=d.tab;if(d?.key)S.key=d.key;
-  window.claude?.hot?.snapshot?.(()=>({tab:S.tab,key:S.key}));
-  await connect();
-  let r;
-  try{r=await readDoc('settings')}catch(e){r={exists:false,cache:true,err:true}}
-  if(r.exists)S.settings={...DEF,...r.data,split:{...DEF.split,...r.data.split},road:{...DEF.road,...r.data.road}};
-  else if(r.err||r.cache){$('#lockTitle').textContent='Couldn’t reach your saved budget. Check your connection and reopen this page.';return}
-  else S.settings=structuredClone(DEF);
-  S.settings.pinHash?setLock('enter'):setLock('create');
-  if(S.mode!=='cloud')$('#lockMsg').textContent='';
+/* ---------- account + boot ---------- */
+let authMode='signin';
+function showAuth(mode,msg){
+  authMode=mode;
+  ['#pad','#dots','#forgot','#resetBox','#retry'].forEach(x=>$(x).classList.add('hide'));
+  $('#authBox').classList.remove('hide');
+  $('#aEmail').classList.toggle('hide',mode==='newpass');$('#aEmail').required=mode!=='newpass';
+  $('#aSwitch').classList.toggle('hide',mode==='newpass');
+  $('#aForgot').classList.toggle('hide',mode!=='signin');
+  $('#aGo').textContent={signin:'Sign in',signup:'Create account',newpass:'Save new password'}[mode];
+  $('#aSwitch').textContent=mode==='signin'?'New here? Create an account':'Already have an account? Sign in';
+  $('#aPass').autocomplete=mode==='signin'?'current-password':'new-password';
+  $('#lockTitle').textContent={signin:'Sign in to see your budget on any device',signup:'Create your account',newpass:'Choose a new password'}[mode];
+  $('#lockMsg').textContent=msg||'';
 }
-const h=window.claude?.hot;
-h?.ready?h.ready(start):start(h?.data??{});
+async function afterAuth(user){
+  me=user;
+  ['#authBox','#retry','#pad'].forEach(x=>$(x).classList.add('hide'));$('#dots').classList.remove('hide');
+  $('#lockTitle').textContent='Opening your budget…';$('#lockMsg').textContent='';
+  try{const r=await readDoc('settings');S.settings=r.exists?merge(r.data):structuredClone(DEF)}
+  catch(e){$('#lockTitle').textContent='Couldn’t reach your budget. Check your internet connection.';$('#retry').classList.remove('hide');return}
+  S.settings.pinHash?setLock('enter'):setLock('create');
+}
+$('#retry').onclick=()=>afterAuth(me);
+$('#aSwitch').onclick=()=>showAuth(authMode==='signin'?'signup':'signin');
+$('#aForgot').onclick=async()=>{
+  const em=$('#aEmail').value.trim();
+  if(!em){$('#lockMsg').textContent='Type your email above, then tap Forgot password.';return}
+  const{error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});
+  $('#lockMsg').textContent=error?error.message:'Check your email for a link to set a new password.';
+};
+$('#authBox').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const em=$('#aEmail').value.trim(),pw=$('#aPass').value,go=$('#aGo');
+  go.disabled=true;$('#lockMsg').textContent='';
+  try{
+    if(authMode==='signin'){const{data,error}=await sb.auth.signInWithPassword({email:em,password:pw});if(error)throw error;$('#aPass').value='';await afterAuth(data.user)}
+    else if(authMode==='signup'){
+      const{data,error}=await sb.auth.signUp({email:em,password:pw,options:{emailRedirectTo:location.origin+location.pathname}});if(error)throw error;
+      $('#aPass').value='';
+      if(data.session)await afterAuth(data.user);
+      else{showAuth('signin','Almost done: open the email we sent you, tap the confirmation link, and you’ll come back here signed in.');$('#aEmail').value=em}
+    }else{const{data,error}=await sb.auth.updateUser({password:pw});if(error)throw error;$('#aPass').value='';history.replaceState(null,'',location.pathname);await afterAuth(data.user)}
+  }catch(err){$('#lockMsg').textContent=/invalid login/i.test(err.message||'')?'Email or password isn’t right.':/not confirmed/i.test(err.message||'')?'Please confirm your email first: check your inbox for the link.':(err.message||'Something went wrong. Try again.')}
+  finally{go.disabled=false}
+});
+$('#outBtn').onclick=async()=>{
+  if(pend.size){$('#saveState').textContent='Finishing saving…';await new Promise(r=>setTimeout(r,800));await Promise.allSettled(Object.values(chain))}
+  await sb.auth.signOut();
+  S.unlocked=false;S.months={};S.settings=null;me=null;
+  $('#app').classList.add('hide');$('#lock').classList.remove('hide');showAuth('signin');
+};
+document.addEventListener('visibilitychange',async()=>{
+  if(document.visibilityState!=='visible'||!S.unlocked||!me||pend.size)return;
+  try{const r=await readDoc('settings');if(r.exists)S.settings=merge(r.data);S.months={};await showTab()}catch(e){}
+});
+async function start(){
+  try{connect()}catch(e){$('#lockTitle').textContent='Couldn’t load the app. Check your internet connection and refresh the page.';return}
+  const{data:{session}}=await sb.auth.getSession();
+  if(isRecovery&&session){me=session.user;showAuth('newpass');return}
+  if(session)afterAuth(session.user);else showAuth('signin');
+}
+start();
 }
 </script>
 </body>
