@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alice Money Tracker</title>
+<meta name="claude:search" content="A personal budgeting app locked behind a four-digit PIN. You enter monthly income and expenses, split income into saving, spending and investing percentages, log transactions, see a five-year savings and investing forecast, and split savings into named goals with targets, and view a pie chart of spending by category. Deep blue keypad lock screen, then a clean white zero-based budget planner similar to envelope-style budget apps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Spectral:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf5);--mut:light-dark(#5d6070,#a3a6bb);--card:light-dark(#f4f5fb,#161830);--line:light-dark(#e2e4ee,#2a2d4a);--blue:light-dark(#1d2bd8,#8a93ff);--deep:light-dark(#1d2bd8,#121a8c);--save:light-dark(#1d2bd8,#8a93ff);--spend:light-dark(#d9600f,#ff9a4d);--inv:light-dark(#0b8a64,#3fd3a2);--bad:light-dark(#c62828,#ff7a7a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Spectral,Georgia,serif;font-weight:600;line-height:1.05;margin:0}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.scroll{overflow-x:auto}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+#lock{min-height:100%;background:var(--deep);color:#fff;display:grid;place-items:center;padding:32px 16px}
+#lock .box{width:min(340px,100%);text-align:center}
+#lock .mark{width:64px;height:64px;margin:0 auto 18px}
+#lock h1{font-size:clamp(32px,7vw,44px)}
+#lock p{margin:10px 0 0;color:#d6dbff}
+.dots{display:flex;gap:16px;justify-content:center;margin:28px 0}
+.dots i{width:16px;height:16px;border-radius:50%;border:2px solid #fff}
+.dots i.on{background:#fff}
+.dots.shake{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;justify-items:center}
+.pad button{width:72px;height:72px;border-radius:50%;border:0;background:#ffffff1f;color:#fff;font-size:26px;font-weight:500}
+.pad button:hover{background:#ffffff33}
+.pad .ghost{background:transparent}
+#lockMsg{min-height:1.6em;color:#ffd1d1;margin-top:14px}
+.lk{background:none;border:0;color:#d6dbff;text-decoration:underline;margin-top:14px;min-height:44px}
+#resetBox{margin-top:12px;background:#ffffff14;border-radius:12px;padding:14px;font-size:15px}
+#resetBox button{margin:10px 6px 0;min-height:44px;padding:0 16px;border-radius:10px;border:0}
+</style>
+<section id="lock">
+  <div class="box">
+    <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#fff"/><path d="M32 14v36M40 21c-2-3-5-4-8-4-5 0-9 3-9 7 0 9 18 5 18 14 0 4-4 7-9 7-4 0-7-1-9-4" fill="none" stroke="#1d2bd8" stroke-width="5" stroke-linecap="round"/></svg>
+    <h1>Alice Money Tracker</h1>
+    <p id="lockTitle">Opening your budget…</p>
+    <div class="dots" id="dots" aria-live="polite"><i></i><i></i><i></i><i></i></div>
+    <div class="pad hide" id="pad"></div>
+    <div id="lockMsg" role="status"></div>
+    <button class="lk hide" id="forgot" type="button">Forgot PIN?</button>
+    <div id="resetBox" class="hide">Reset your PIN? Your budget stays saved; you'll just choose a new PIN.<br>
+      <button id="resetYes" type="button" style="background:#fff;color:#1d2bd8">Reset PIN</button><button id="resetNo" type="button" style="background:#ffffff26;color:#fff">Cancel</button></div>
+  </div>
+</section>
+
+<style>
+#app header{background:var(--deep);color:#fff;padding:12px max(4vw,16px) 0}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1240px;margin:0 auto}
+.top .nm{font-family:Spectral,serif;font-size:22px;font-weight:600;margin-right:auto;display:flex;align-items:center;gap:10px}
+.top .nm svg{width:30px;height:30px}
+#saveState{font-size:13px;color:#d6dbff}
+#lockBtn{background:#ffffff26;border:0;color:#fff;border-radius:10px;min-height:40px;padding:0 14px}
+nav{display:flex;gap:4px;max-width:1240px;margin:10px auto 0;overflow-x:auto}
+nav a{color:#d6dbff;text-decoration:none;padding:12px 16px;border-radius:10px 10px 0 0;font-weight:600;white-space:nowrap}
+nav a.on{background:var(--bg);color:var(--ink)}
+main{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 60px}
+.card{background:var(--card);border-radius:16px;padding:20px}
+.card h2{font-size:24px;margin-bottom:12px}
+.mut{color:var(--mut)}
+.small{font-size:14px}
+.btn{border:0;background:var(--blue);color:light-dark(#fff,#0d0e18);border-radius:10px;min-height:44px;padding:0 16px;font-weight:600}
+.btn.alt{background:transparent;color:var(--blue);border:2px solid var(--blue)}
+.x{background:none;border:0;color:var(--mut);width:44px;height:44px;border-radius:10px;font-size:20px;flex:none}
+.x:hover{color:var(--bad);background:var(--line)}
+input[type=text],input[type=number],input[type=date],select{background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;width:100%}
+input[type=range]{width:100%;accent-color:var(--blue)}
+.seg{display:inline-flex;background:var(--card);border-radius:12px;padding:4px;gap:4px;flex-wrap:wrap}
+.seg button{border:0;background:none;border-radius:9px;min-height:40px;padding:0 14px;font-weight:600;color:var(--mut)}
+.seg button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px #0002}
+.note{font-size:14px;color:var(--mut);margin-top:14px}
+</style>
+<div id="app" class="hide">
+  <header>
+    <div class="top">
+      <div class="nm"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#fff"/><path d="M32 14v36M40 21c-2-3-5-4-8-4-5 0-9 3-9 7 0 9 18 5 18 14 0 4-4 7-9 7-4 0-7-1-9-4" fill="none" stroke="#1d2bd8" stroke-width="5" stroke-linecap="round"/></svg>Alice Money Tracker</div>
+      <span id="saveState"></span>
+      <button id="lockBtn" type="button">Lock</button>
+    </div>
+    <nav id="tabs"><a href="#budget" data-t="budget">Budget</a><a href="#roadmap" data-t="roadmap">Financial Roadmap</a><a href="#insights" data-t="insights">Insights</a></nav>
+  </header>
+
+<style>
+.mbar{display:flex;align-items:center;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+.mbar h1{font-size:clamp(32px,5vw,46px);margin-right:auto}
+.mbar .x{font-size:26px;color:var(--ink)}
+.hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
+.ltb{background:var(--deep);color:#fff;border-radius:16px;padding:22px}
+.ltb .big{font-family:Spectral,serif;font-size:clamp(40px,7vw,60px);line-height:1;margin:6px 0 10px}
+.ltb .big.neg{color:#ff6b6b}
+.neg{color:var(--bad);font-weight:600}
+.ltb .row{display:flex;flex-wrap:wrap;gap:6px 22px;color:#d6dbff;font-size:15px}
+.ltb .row b{color:#fff}
+.split .r{display:grid;grid-template-columns:110px 84px minmax(0,1fr);gap:6px 12px;align-items:center;margin-bottom:12px}
+.split .lab{font-weight:600;display:flex;align-items:center;gap:8px}
+.split .lab i{width:12px;height:12px;border-radius:3px}
+.split .amt{grid-column:1/-1;display:flex;justify-content:space-between;font-size:15px;color:var(--mut);margin-top:-4px}
+.split .amt b{color:var(--ink);font-size:18px}
+.pct{display:flex;align-items:center;gap:4px}
+.sbar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--line);margin:4px 0 8px}
+#splitSum{font-size:14px;font-weight:600}
+.cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
+.stackc{display:grid;gap:16px}
+.gh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.gh h3{font-size:21px;margin-right:auto;display:flex;align-items:center;gap:8px}
+.gh h3 i{width:12px;height:12px;border-radius:3px}
+.gbar{height:6px;border-radius:3px;background:var(--line);margin:8px 0 10px;overflow:hidden}
+.gbar span{display:block;height:100%}
+.li{display:grid;grid-template-columns:minmax(0,1fr) 130px 44px;gap:8px;align-items:center;margin-bottom:8px}
+.li input[type=number]{text-align:right}
+.colh{display:grid;grid-template-columns:minmax(0,1fr) 130px 44px;gap:8px;font-size:13px;color:var(--mut);margin-bottom:4px}
+.colh span:nth-child(2){text-align:right;padding-right:12px}
+.add{background:none;border:0;color:var(--blue);font-weight:600;min-height:44px;padding:0}
+.empty{text-align:center;padding:26px 10px}
+.empty h3{font-size:24px;margin-bottom:6px}
+.empty .btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+.txf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-bottom:14px}
+.txf #txDesc{grid-column:1/-1;order:-1}
+.tx{display:grid;grid-template-columns:70px minmax(0,1fr) auto 44px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.tx .d{font-size:14px;color:var(--mut)}
+.tx .c{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px}
+.tx .c i{width:10px;height:10px;border-radius:50%}
+.tx .a{font-weight:600;text-align:right}
+@media(max-width:900px){.hero,.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:460px){.li,.colh{grid-template-columns:minmax(0,1fr) 104px 44px}.split .r{grid-template-columns:96px 80px minmax(0,1fr)}}
+</style>
+<main id="v-budget">
+  <div class="mbar">
+    <button class="x" id="prevM" type="button" aria-label="Previous month">‹</button>
+    <h1 id="mLabel"></h1>
+    <button class="x" id="nextM" type="button" aria-label="Next month">›</button>
+  </div>
+  <div class="hero">
+    <div class="ltb">
+      <div id="ltbLabel">Left to budget</div>
+      <div class="big" id="ltb">$0.00</div>
+      <div class="row"><span>Income <b id="inTotal"></b></span><span>Spending money <b id="spMoney"></b></span><span>Planned expenses <b id="plTotal"></b></span><span>Spent so far <b id="txTotal"></b></span></div>
+    </div>
+    <div class="card split">
+      <h2>Your split</h2>
+      <div class="sbar" id="sbar"></div>
+      <div id="splitRows"></div>
+      <div id="splitSum"></div>
+    </div>
+  </div>
+  <div class="cols">
+    <div class="stackc">
+      <div class="card">
+        <div class="gh"><h3>Income</h3><b id="inTotal2"></b></div>
+        <div class="colh" style="margin-top:10px"><span>Source</span><span>Monthly</span><span></span></div>
+        <div id="incomeList"></div>
+        <button class="add" id="addIncome" type="button">+ Add income</button>
+      </div>
+      <div id="groups" class="stackc"></div>
+      <div class="card" id="addGroupCard">
+        <div class="gh"><h3>Add a budget group</h3></div>
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><select id="newGroup" style="flex:1 1 180px" aria-label="Category"></select><button class="btn" id="addGroup" type="button">Add group</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Transactions</h2>
+      <form class="txf" id="txForm">
+        <input type="date" id="txDate" aria-label="Date" required>
+        <input type="text" id="txDesc" placeholder="What was it? e.g. Sobeys" aria-label="Description" required>
+        <select id="txCat" aria-label="Category"></select>
+        <input type="number" id="txAmt" placeholder="0.00" step="0.01" min="0" inputmode="decimal" aria-label="Amount" required>
+        <button class="btn" type="submit">Add</button>
+      </form>
+      <div id="txList"></div>
+    </div>
+  </div>
+</main>
+
+<style>
+.rmh{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:16px;margin:18px 0}
+.fig{border-radius:16px;padding:20px;background:var(--card)}
+.fig .k{font-weight:600;display:flex;align-items:center;gap:8px}
+.fig .k i{width:12px;height:12px;border-radius:3px}
+.fig .v{font-family:Spectral,serif;font-size:clamp(32px,4.5vw,46px);line-height:1.05;margin:8px 0 4px}
+.fig.tot{background:var(--deep);color:#fff}
+.fig.tot .mut{color:#d6dbff}
+.rmc{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;align-items:start}
+.inp{display:grid;gap:14px}
+.inp label{display:grid;gap:4px;font-weight:600;font-size:15px}
+.inp label span{font-weight:400;color:var(--mut);font-size:13px}
+#chart{width:100%;height:340px;display:block}
+#chart text{font:13px Inter,sans-serif;fill:var(--mut)}
+#chart .end{font-weight:600;font-size:14px}
+table{width:100%;border-collapse:collapse;margin-top:16px}
+th,td{text-align:right;padding:10px 8px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{font-size:13px;color:var(--mut);font-weight:600}
+#example{font-size:18px;margin:0;max-width:70ch}
+#example b{color:var(--blue)}
+#foot{border-top:1px solid var(--line);text-align:center;padding:22px 16px 32px;color:var(--mut);font-size:14px}
+#goalsCard{margin-top:16px}
+.gl{display:grid;grid-template-columns:minmax(0,1.4fr) 110px minmax(0,1fr) 44px;gap:8px;align-items:center}
+.gh2{font-size:13px;color:var(--mut);margin-top:10px}
+.goal{padding:12px 0;border-top:1px solid var(--line)}
+.gres{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin-top:8px;font-size:15px}
+.gres i{width:12px;height:12px;border-radius:3px}
+.gres .ok{color:var(--inv);font-weight:600}
+.tb{flex-basis:100%;height:6px;border-radius:3px;background:var(--line);overflow:hidden}.tb span{display:block;height:100%}
+@media(max-width:900px){.rmh,.rmc{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.gl{grid-template-columns:minmax(0,1fr) 100px 44px}.gl [data-gf=target]{grid-column:1/3}.gh2{display:none}}
+</style>
+<main id="v-roadmap" class="hide">
+  <h1 style="font-size:clamp(32px,5vw,46px)">Financial Roadmap</h1>
+  <p id="example" style="margin-top:12px"></p>
+  <div class="rmh">
+    <div class="fig"><div class="k"><i style="background:var(--save)"></i>Savings in 5 years</div><div class="v" id="fSave"></div><div class="mut small" id="fSave2"></div></div>
+    <div class="fig"><div class="k"><i style="background:var(--inv)"></i>Investments in 5 years</div><div class="v" id="fInv"></div><div class="mut small" id="fInv2"></div></div>
+    <div class="fig tot"><div class="k">Total in 5 years</div><div class="v" id="fTot"></div><div class="mut small" id="fTot2"></div></div>
+  </div>
+  <div class="rmc">
+    <div class="card inp">
+      <h2 style="margin:0">Your assumptions</h2>
+      <label for="rIncome">Monthly income <span id="rIncomeHint"></span><input type="number" id="rIncome" min="0" step="50" inputmode="decimal"></label>
+      <label for="rSave">Saving % <span>Same as your budget split</span><input type="number" id="rSave" min="0" max="100" step="1"></label>
+      <label for="rInv">Investing % <span>Same as your budget split</span><input type="number" id="rInv" min="0" max="100" step="1"></label>
+      <label for="rSaveRate">Savings interest, % per year <span>A high-interest savings account often pays about 2–4%</span><input type="number" id="rSaveRate" min="0" max="20" step="0.1"></label>
+      <label for="rInvRate">Investing return, % per year <span>Long-run stock index averages are often quoted around 6–8%, but they swing year to year</span><input type="number" id="rInvRate" min="-10" max="20" step="0.1"></label>
+      <label for="rGrow">Income raise, % per year <input type="number" id="rGrow" min="0" max="20" step="0.5"></label>
+      <label for="rStartS">Already in savings <input type="number" id="rStartS" min="0" step="100" inputmode="decimal"></label>
+      <label for="rStartI">Already invested <input type="number" id="rStartI" min="0" step="100" inputmode="decimal"></label>
+    </div>
+    <div class="card">
+      <h2>Growth over 5 years</h2>
+      <svg id="chart" role="img" aria-label="Line chart of savings, investments and total over five years"></svg>
+      <div class="scroll"><table class="stack" id="rTable"><thead><tr><th>Year</th><th>You put in</th><th>Savings</th><th>Investments</th><th>Total</th></tr></thead><tbody></tbody></table></div>
+      <p class="note">Interest is compounded monthly at a steady rate. Real investment returns go up and down, so treat this as a planning guide, not a promise or financial advice.</p>
+    </div>
+  </div>
+  <section class="card" id="goalsCard">
+    <div class="gh"><h2 style="margin:0;margin-right:auto">Savings goals</h2><span id="gSum" class="small"></span></div>
+    <p class="mut small" style="margin:8px 0 10px">Split your saving % into the things you're saving for. Each goal is a % of your monthly income and earns your savings interest rate. Add a target to see when you'll reach it.</p>
+    <div class="sbar" id="gBar"></div>
+    <div id="goalList"></div>
+    <button class="add" id="addGoal" type="button">+ Add goal</button>
+  </section>
+</main>
+
+<style>
+.ih{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0 18px}
+#iHead{font-size:clamp(26px,4vw,38px);max-width:24ch;margin-top:10px}
+.ig{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.pie{width:100%;max-width:380px;display:block;margin:0 auto}
+.pie text{font:600 11px Inter,sans-serif;fill:#fff}
+.leg{display:grid;gap:10px}
+.lr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px;align-items:center}
+.lr .n{display:flex;align-items:center;gap:8px;font-weight:600}
+.lr .n i{width:12px;height:12px;border-radius:3px;flex:none}
+.lr .p{color:var(--mut);font-size:14px;width:3.5em;text-align:right}
+.lr .b{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.lr .b span{display:block;height:100%}
+.pv{display:grid;grid-template-columns:130px minmax(0,1fr) auto;gap:6px 12px;align-items:center;margin-bottom:10px;font-size:15px}
+.pv .t{position:relative;height:22px;background:var(--line);border-radius:6px;overflow:hidden}
+.pv .t span{position:absolute;inset:0 auto 0 0;border-radius:6px}
+.pv .t em{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--ink)}
+@media(max-width:900px){.ig{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:460px){.pv{grid-template-columns:minmax(0,1fr) auto}.pv .t{grid-column:1/-1;order:3}}
+</style>
+<main id="v-insights" class="hide">
+  <h1 style="font-size:clamp(32px,5vw,46px)">Insights</h1>
+  <h2 id="iHead"></h2>
+  <div class="ih">
+    <div class="seg" id="iRange"><button type="button" data-v="month" class="on">This month</button><button type="button" data-v="all">All months</button></div>
+    <div class="seg" id="iSrc"><button type="button" data-v="tx" class="on">What I spent</button><button type="button" data-v="plan">What I planned</button></div>
+  </div>
+  <div class="ig">
+    <div class="card"><h2 id="pieTitle">Spending by category</h2><div id="pieBox"></div></div>
+    <div class="stackc">
+      <div class="card"><h2>Where your income goes</h2><div id="splitPie"></div></div>
+      <div class="card"><h2>Spent vs planned</h2><p class="mut small" style="margin:-6px 0 12px">The dark tick marks what you planned.</p><div id="pvList"></div></div>
+    </div>
+  </div>
+</main>
+<footer id="foot">Designed by Sensei</footer>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const fmt=new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD'});
+const fmt0=new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD',maximumFractionDigits:0});
+const neg=(f,n)=>{n=+n||0;const s=f.format(Math.abs(n));return n<=-0.005?'('+s+')':s};
+const money=n=>neg(fmt,n), money0=n=>neg(fmt0,n);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rid=()=>Math.random().toString(36).slice(2,10);
+const num=v=>{const n=parseFloat(v);return isFinite(n)?n:0};
+const sum=(a,f)=>a.reduce((t,x)=>t+num(f(x)),0);
+const CATS=[["Housing","#1d2bd8"],["Food","#e8731a"],["Transportation","#0f9d74"],["Utilities","#c2338a"],["Insurance","#6a4fd6"],["Health","#d93b3b"],["Personal","#c99400"],["Entertainment","#1595c9"],["Debt","#5b6070"],["Giving","#8a5a2b"],["Other","#8f95ab"]];
+const catColor=c=>(CATS.find(x=>x[0]===c)||CATS[10])[1];
+const pad2=n=>String(n).padStart(2,'0');
+const now=new Date(), thisKey=`${now.getFullYear()}-${pad2(now.getMonth()+1)}`;
+const todayStr=()=>{const d=new Date();return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`};
+const shiftKey=(k,n)=>{const [y,m]=k.split('-').map(Number);const d=new Date(y,m-1+n,1);return `${d.getFullYear()}-${pad2(d.getMonth()+1)}`};
+const mLabel=k=>{const [y,m]=k.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('en-CA',{month:'long',year:'numeric'})};
+const DEF={pinHash:null,split:{save:20,spend:60,invest:20},road:{income:null,saveRate:3,invRate:7,grow:0,startS:0,startI:0}};
+
+const S={settings:null,months:{},key:thisKey,tab:'budget',mode:'local',db:null,base:'',unlocked:false};
+
+/* ---------- storage ---------- */
+async function connect(){
+  try{
+    const c=window.claude;
+    if(!c?.use)return;
+    const r=await Promise.race([Promise.all([c.use('db'),c.use('user')]),new Promise(res=>setTimeout(()=>res(null),10000))]);
+    if(r&&r[0]&&r[1]){const id=await r[1].id();if(id){S.db=r[0];S.base='data/users/'+id;S.mode='cloud'}}
+  }catch(e){}
+}
+const pathOf=n=>n==='settings'?S.base+'/settings':S.base+'/settings/months/'+n.slice(2);
+async function readDoc(n){
+  if(S.mode==='cloud'){const s=await S.db.doc(pathOf(n)).get();return{exists:s.exists,data:s.exists?structuredClone(s.data()):null,cache:!!s.metadata?.fromCache}}
+  let v=null;try{v=JSON.parse(localStorage.getItem('amt:'+n))}catch(e){}
+  return{exists:!!v,data:v,cache:false};
+}
+const timers={},chain={};
+function save(n,obj){
+  $('#saveState').textContent='Saving…';
+  clearTimeout(timers[n]);
+  timers[n]=setTimeout(()=>{
+    const copy=JSON.parse(JSON.stringify(obj));
+    chain[n]=(chain[n]||Promise.resolve()).then(async()=>{
+      if(S.mode==='cloud')await S.db.doc(pathOf(n)).set(copy);
+      else localStorage.setItem('amt:'+n,JSON.stringify(copy));
+      $('#saveState').textContent=S.mode==='cloud'?'Saved':'Saved on this device';
+    }).catch(()=>{$('#saveState').textContent='Couldn’t save — check your connection'});
+  },500);
+}
+const saveSettings=()=>save('settings',S.settings);
+const saveMonth=()=>save('m:'+S.key,S.months[S.key]);
+async function loadMonth(k){
+  if(S.months[k])return S.months[k];
+  try{const r=await readDoc('m:'+k);S.months[k]=r.exists?Object.assign({income:[],items:[],tx:[]},r.data):{income:[],items:[],tx:[],_new:true}}
+  catch(e){S.months[k]={income:[],items:[],tx:[],_new:true}}
+  return S.months[k];
+}
+async function loadAllMonths(){
+  try{
+    if(S.mode==='cloud'){const q=await S.db.collection(S.base+'/settings/months').get();q.docs.forEach(d=>{const k=d.id;if(!S.months[k]||S.months[k]._new&&!S.months[k].tx.length&&!S.months[k].items.length)S.months[k]=Object.assign({income:[],items:[],tx:[]},structuredClone(d.data()))})}
+    else for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('amt:m:')){const m=k.slice(6);if(!S.months[m])S.months[m]=JSON.parse(localStorage.getItem(k))}}
+  }catch(e){}
+}
+
+/* ---------- PIN lock ---------- */
+let pin='',pinMode='enter',firstPin='';
+async function hash(p){
+  try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('alice-money:'+p));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+  catch(e){let h=7;for(const c of 'alice-money:'+p)h=(h*31+c.charCodeAt(0))|0;return 'x'+h}
+}
+$('#pad').innerHTML=['1','2','3','4','5','6','7','8','9','','0','⌫'].map(k=>k?`<button type="button" data-k="${k}" ${k==='⌫'?'aria-label="Delete" class="ghost"':''}>${k}</button>`:'<span></span>').join('');
+function setLock(mode,msg){
+  pinMode=mode;pin='';drawDots();
+  $('#lockTitle').textContent={create:'Create a 4-digit PIN to protect your budget',confirm:'Type the same PIN again',enter:'Enter your PIN'}[mode];
+  $('#lockMsg').textContent=msg||'';
+  $('#pad').classList.remove('hide');
+  $('#forgot').classList.toggle('hide',mode!=='enter');
+  $('#resetBox').classList.add('hide');
+}
+function drawDots(){$$('#dots i').forEach((d,i)=>d.classList.toggle('on',i<pin.length))}
+function shake(){const d=$('#dots');d.classList.remove('shake');void d.offsetWidth;d.classList.add('shake')}
+async function press(k){
+  if(S.unlocked||$('#pad').classList.contains('hide'))return;
+  if(k==='⌫'){pin=pin.slice(0,-1);drawDots();return}
+  if(pin.length>=4)return;
+  pin+=k;drawDots();
+  if(pin.length<4)return;
+  const p=pin;
+  if(pinMode==='create'){firstPin=p;setTimeout(()=>setLock('confirm'),150);return}
+  if(pinMode==='confirm'){
+    if(p!==firstPin){shake();setTimeout(()=>setLock('create','Those didn’t match. Let’s try again.'),300);return}
+    S.settings.pinHash=await hash(p);saveSettings();unlock();return;
+  }
+  if(await hash(p)===S.settings.pinHash)unlock();
+  else{shake();setTimeout(()=>setLock('enter','Wrong PIN. Try again.'),300)}
+}
+$('#pad').addEventListener('click',e=>{const b=e.target.closest('button');if(b)press(b.dataset.k)});
+addEventListener('keydown',e=>{if(S.unlocked)return;if(/^[0-9]$/.test(e.key))press(e.key);else if(e.key==='Backspace')press('⌫')});
+$('#forgot').onclick=()=>$('#resetBox').classList.remove('hide');
+$('#resetNo').onclick=()=>$('#resetBox').classList.add('hide');
+$('#resetYes').onclick=()=>{S.settings.pinHash=null;saveSettings();setLock('create','PIN cleared. Choose a new one.')};
+function lock(){S.unlocked=false;$('#app').classList.add('hide');$('#lock').classList.remove('hide');setLock('enter')}
+$('#lockBtn').onclick=lock;
+let idle;const bump=()=>{clearTimeout(idle);if(S.unlocked)idle=setTimeout(lock,10*60*1000)};
+['pointerdown','keydown'].forEach(x=>addEventListener(x,bump,true));
+async function unlock(){
+  S.unlocked=true;
+  $('#lock').classList.add('hide');$('#app').classList.remove('hide');
+  $('#saveState').textContent=S.mode==='cloud'?'Saved to your account':'Saving on this device only';
+  bump();await showTab();
+}
+
+/* ---------- tabs ---------- */
+async function showTab(){
+  const h=location.hash.slice(1);
+  if(['budget','roadmap','insights'].includes(h))S.tab=h;
+  $$('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.t===S.tab));
+  ['budget','roadmap','insights'].forEach(t=>$('#v-'+t).classList.toggle('hide',t!==S.tab));
+  if(!S.unlocked)return;
+  await loadMonth(S.key);
+  if(S.tab==='budget')renderBudget();
+  if(S.tab==='roadmap')renderRoadmap();
+  if(S.tab==='insights'){if(insRange==='all')await loadAllMonths();renderInsights()}
+}
+addEventListener('hashchange',showTab);
+
+/* ---------- budget ---------- */
+const M=()=>S.months[S.key];
+const touch=()=>{delete M()._new;saveMonth()};
+const catOpts=sel=>CATS.map(([c])=>`<option${c===sel?' selected':''}>${c}</option>`).join('');
+function calc(){
+  const m=M(),sp=S.settings.split,inc=sum(m.income,x=>x.amt);
+  const planned=sum(m.items,x=>x.amt),spent=sum(m.tx,x=>x.amt);
+  const spMoney=inc*sp.spend/100;
+  return{inc,planned,spent,spMoney,left:spMoney-planned,save:inc*sp.save/100,invest:inc*sp.invest/100};
+}
+const SPL=[['save','Saving','var(--save)'],['spend','Spending','var(--spend)'],['invest','Investing','var(--inv)']];
+async function renderBudget(){
+  const m=M();
+  $('#mLabel').textContent=mLabel(S.key);
+  $('#incomeList').innerHTML=m.income.map(r=>`<div class="li" data-id="${esc(r.id)}"><input type="text" data-f="name" data-l="income" value="${esc(r.name)}" aria-label="Income source" placeholder="Paycheque"><input type="number" data-f="amt" data-l="income" value="${esc(r.amt)}" step="0.01" min="0" inputmode="decimal" aria-label="Monthly amount"><button class="x" type="button" data-del="income" aria-label="Remove">×</button></div>`).join('')||'<p class="mut small" style="margin:6px 0">No income yet. Add your monthly pay.</p>';
+  $('#splitRows').innerHTML=SPL.map(([k,l,c])=>`<div class="r"><span class="lab"><i style="background:${c}"></i>${l}</span><span class="pct"><input type="number" id="p-${k}" data-sp="${k}" min="0" max="100" step="1" value="${S.settings.split[k]}" aria-label="${l} percent">%</span><input type="range" id="s-${k}" data-sp="${k}" min="0" max="100" step="1" value="${S.settings.split[k]}" aria-label="${l} percent slider"><div class="amt"><span>${k==='spend'?'For bills and everyday spending':k==='save'?'Set aside each month':'Put into investments'}</span><b id="a-${k}"></b></div></div>`).join('');
+  const cats=CATS.map(c=>c[0]).filter(c=>m.items.some(i=>i.cat===c)||m.tx.some(t=>t.cat===c));
+  let html='';
+  if(!m.items.length){
+    const prev=await loadMonth(shiftKey(S.key,-1));
+    const canCopy=prev.items.length||prev.income.length;
+    html+=`<div class="card empty"><h3>Plan ${esc(mLabel(S.key).split(' ')[0])}'s expenses</h3><p class="mut" style="margin:0">Give every dollar of your spending money a job.</p><div class="btns">${canCopy?'<button class="btn" id="copyPrev" type="button">Copy last month’s plan</button>':''}<button class="btn${canCopy?' alt':''}" id="starter" type="button">Add common expenses</button></div></div>`;
+  }
+  html+=cats.map(c=>{
+    const its=m.items.filter(i=>i.cat===c);
+    return `<div class="card" data-g="${esc(c)}"><div class="gh"><h3><i style="background:${catColor(c)}"></i>${esc(c)}</h3><span class="small mut" data-gs></span></div><div class="gbar"><span data-gb style="background:${catColor(c)}"></span></div>${its.length?'<div class="colh"><span>Item</span><span>Planned</span><span></span></div>':''}${its.map(r=>`<div class="li" data-id="${esc(r.id)}"><input type="text" data-f="name" data-l="items" value="${esc(r.name)}" aria-label="Expense name" placeholder="Item name"><input type="number" data-f="amt" data-l="items" value="${esc(r.amt)}" step="0.01" min="0" inputmode="decimal" aria-label="Planned amount"><button class="x" type="button" data-del="items" aria-label="Remove">×</button></div>`).join('')}<button class="add" type="button" data-addi="${esc(c)}">+ Add item</button></div>`;
+  }).join('');
+  $('#groups').innerHTML=html;
+  const free=CATS.map(c=>c[0]).filter(c=>!cats.includes(c));
+  $('#newGroup').innerHTML=free.map(c=>`<option>${c}</option>`).join('');
+  $('#addGroupCard').classList.toggle('hide',!free.length);
+  $('#txCat').innerHTML=catOpts($('#txCat').value||'Food');
+  if(!$('#txDate').value||$('#txDate').value.slice(0,7)!==S.key)$('#txDate').value=S.key===thisKey?todayStr():S.key+'-01';
+  renderTx();updateComputed();
+  const cp=$('#copyPrev');if(cp)cp.onclick=()=>{const p=S.months[shiftKey(S.key,-1)];m.income=p.income.map(x=>({...x,id:rid()}));m.items=p.items.map(x=>({...x,id:rid()}));touch();renderBudget()};
+  const st=$('#starter');if(st)st.onclick=()=>{[['Rent','Housing'],['Groceries','Food'],['Gas','Transportation'],['Phone','Utilities'],['Internet','Utilities'],['Car insurance','Insurance']].forEach(([n,c])=>m.items.push({id:rid(),name:n,cat:c,amt:0}));touch();renderBudget()};
+}
+function renderTx(){
+  const m=M(),list=[...m.tx].sort((a,b)=>b.date.localeCompare(a.date));
+  $('#txList').innerHTML=list.length?list.map(t=>{const [y,mo,d]=t.date.split('-').map(Number);return `<div class="tx"><span class="d">${esc(new Date(y,mo-1,d).toLocaleDateString('en-CA',{month:'short',day:'numeric'}))}</span><span><div>${esc(t.desc)}</div><div class="c"><i style="background:${catColor(t.cat)}"></i>${esc(t.cat)}</div></span><span class="a">${money(t.amt)}</span><button class="x" type="button" data-deltx="${esc(t.id)}" aria-label="Delete transaction">×</button></div>`}).join(''):'<p class="mut" style="text-align:center;padding:20px 0;margin:0">No transactions this month. Log what you spend and Insights will chart it.</p>';
+}
+function updateComputed(){
+  const c=calc(),sp=S.settings.split,tot=sp.save+sp.spend+sp.invest;
+  $('#inTotal').textContent=$('#inTotal2').textContent=money(c.inc);
+  $('#spMoney').textContent=money(c.spMoney);$('#plTotal').textContent=money(c.planned);$('#txTotal').textContent=money(c.spent);
+  const l=$('#ltb');l.textContent=money(c.left);l.classList.toggle('neg',c.left<=-0.005);
+  $('#ltbLabel').textContent=Math.abs(c.left)<0.005&&c.inc>0?'Every dollar has a job':'Left to budget';
+  SPL.forEach(([k])=>{const a=$('#a-'+k);if(a)a.textContent=money(c[k==='spend'?'spMoney':k])});
+  $('#sbar').innerHTML=SPL.map(([k,,col])=>`<span style="width:${sp[k]}%;background:${col}"></span>`).join('');
+  const s=$('#splitSum');s.textContent=tot===100?'Total 100% — your whole income is assigned':tot<100?`Total ${tot}% — ${100-tot}% of your income isn’t assigned yet`:`Total ${tot}% — that’s ${tot-100}% more than your income`;
+  s.style.color=tot===100?'var(--inv)':'var(--bad)';
+  $$('#groups [data-g]').forEach(g=>{const cat=g.dataset.g,pl=sum(M().items.filter(i=>i.cat===cat),i=>i.amt),spn=sum(M().tx.filter(t=>t.cat===cat),t=>t.amt);
+    g.querySelector('[data-gs]').innerHTML=`Spent ${money(spn)} of ${money(pl)}`+(pl?` · <span class="${spn>pl?'neg':''}">${money(pl-spn)}</span> left`:'');
+    const b=g.querySelector('[data-gb]');b.style.width=Math.min(100,pl?spn/pl*100:spn?100:0)+'%';b.style.background=spn>pl?'var(--bad)':catColor(cat)});
+}
+$('#v-budget').addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.sp){const k=t.dataset.sp,v=Math.max(0,Math.min(100,Math.round(num(t.value))));S.settings.split[k]=v;const o=$(t.type==='range'?'#p-'+k:'#s-'+k);if(o)o.value=v;saveSettings();updateComputed();return}
+  if(t.dataset.l){const row=M()[t.dataset.l].find(r=>r.id===t.closest('[data-id]').dataset.id);if(!row)return;row[t.dataset.f]=t.dataset.f==='amt'?num(t.value):t.value;touch();updateComputed()}
+});
+$('#v-budget').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const m=M();
+  if(b.dataset.del){const id=b.closest('[data-id]').dataset.id;m[b.dataset.del]=m[b.dataset.del].filter(r=>r.id!==id);touch();renderBudget()}
+  if(b.dataset.addi){const id=rid();m.items.push({id,name:'',cat:b.dataset.addi,amt:0});touch();renderBudget().then(()=>$(`[data-id="${id}"] input`)?.focus())}
+  if(b.dataset.deltx){m.tx=m.tx.filter(t=>t.id!==b.dataset.deltx);touch();renderTx();updateComputed()}
+});
+$('#addIncome').onclick=()=>{const id=rid();M().income.push({id,name:'',amt:0});touch();renderBudget().then(()=>$(`[data-id="${id}"] input`)?.focus())};
+$('#addGroup').onclick=()=>{const c=$('#newGroup').value;if(!c)return;const id=rid();M().items.push({id,name:'',cat:c,amt:0});touch();renderBudget().then(()=>$(`[data-id="${id}"] input`)?.focus())};
+$('#txForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const date=$('#txDate').value,amt=num($('#txAmt').value),desc=$('#txDesc').value.trim();
+  if(!date||!desc||amt<=0)return;
+  const k=date.slice(0,7),m=await loadMonth(k);
+  m.tx.push({id:rid(),date,desc,cat:$('#txCat').value,amt});delete m._new;save('m:'+k,m);
+  $('#txDesc').value='';$('#txAmt').value='';
+  if(k!==S.key){S.key=k;renderBudget()}else{renderTx();updateComputed()}
+  $('#txDesc').focus();
+});
+$('#prevM').onclick=async()=>{S.key=shiftKey(S.key,-1);await loadMonth(S.key);renderBudget()};
+$('#nextM').onclick=async()=>{S.key=shiftKey(S.key,1);await loadMonth(S.key);renderBudget()};
+
+/* ---------- roadmap ---------- */
+function project(){
+  const r=S.settings.road,sp=S.settings.split,inc0=r.income??sum(M().income,x=>x.amt);
+  let s=num(r.startS),v=num(r.startI),put=0,inc=inc0;const pts=[{m:0,s,v}],yrs=[];
+  for(let i=1;i<=60;i++){
+    if(i>1&&(i-1)%12===0)inc*=1+num(r.grow)/100;
+    const cs=inc*sp.save/100,ci=inc*sp.invest/100;
+    s=s*(1+num(r.saveRate)/1200)+cs;v=v*(1+num(r.invRate)/1200)+ci;put+=cs+ci;
+    pts.push({m:i,s,v});if(i%12===0)yrs.push({y:i/12,put,s,v});
+  }
+  return{inc0,pts,yrs,cs0:inc0*sp.save/100,ci0:inc0*sp.invest/100};
+}
+const RF=[['rIncome',null],['rSave','save'],['rInv','invest'],['rSaveRate','saveRate'],['rInvRate','invRate'],['rGrow','grow'],['rStartS','startS'],['rStartI','startI']];
+function renderRoadmap(){
+  const r=S.settings.road,sp=S.settings.split,bi=sum(M().income,x=>x.amt);
+  RF.forEach(([id,k])=>{const el=$('#'+id);if(document.activeElement===el)return;el.value=id==='rIncome'?(r.income??bi):(k==='save'||k==='invest')?sp[k]:r[k]});
+  $('#rIncomeHint').textContent=r.income==null?`From your ${mLabel(S.key)} budget`:'Your own figure (clear it to use your budget income)';
+  updateRoadmap();renderGoals();
+}
+function updateRoadmap(){
+  const p=project(),sp=S.settings.split,last=p.yrs[4],r=S.settings.road;
+  const putS=sum(p.pts.slice(1),()=>0);
+  const savePut=p.yrs.length?last.put*(sp.save/((sp.save+sp.invest)||1)):0;
+  $('#fSave').textContent=money0(last.s);$('#fInv').textContent=money0(last.v);$('#fTot').textContent=money0(last.s+last.v);
+  $('#fSave2').textContent=`${money(p.cs0)} a month at ${num(r.saveRate)}%`;
+  $('#fInv2').textContent=`${money(p.ci0)} a month at ${num(r.invRate)}%`;
+  $('#fTot2').textContent=`You put in ${money0(last.put+num(r.startS)+num(r.startI))}; growth adds ${money0(last.s+last.v-last.put-num(r.startS)-num(r.startI))}`;
+  const sInt=last.s-savePut-num(r.startS);
+  $('#example').innerHTML=`Saving <b>${sp.save}%</b> of ${esc(money0(p.inc0))} is <b>${esc(money(p.cs0))}</b> a month. In 5 years that becomes <b>${esc(money0(last.s))}</b>: ${esc(money0(savePut))} of your own money${num(r.startS)?` plus the ${esc(money0(r.startS))} you started with`:''}, and ${esc(money0(sInt))} in interest.`;
+  $('#rTable tbody').innerHTML=p.yrs.map(y=>`<tr><td>Year ${y.y}</td><td>${money0(y.put)}</td><td>${money0(y.s)}</td><td>${money0(y.v)}</td><td><b>${money0(y.s+y.v)}</b></td></tr>`).join('');
+  drawChart(p);updateGoals();
+}
+function drawChart(p){
+  const svg=$('#chart'),W=svg.clientWidth||600,H=340,L=64,R=Math.min(130,W*.28),T=16,B=34;
+  const max=Math.max(1,...p.pts.map(q=>q.s+q.v))*1.08;
+  const x=m=>L+(W-L-R)*m/60,y=v=>T+(H-T-B)*(1-v/max);
+  const step=[1,2,5][0];let tick=Math.pow(10,Math.floor(Math.log10(max/4)));for(const f of[1,2,2.5,5,10])if(max/(tick*f)<=5){tick*=f;break}
+  let g='';for(let v=0;v<=max;v+=tick)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${money0(v).replace('.00','')}</text>`;
+  for(let i=0;i<=5;i++)g+=`<text x="${x(i*12)}" y="${H-10}" text-anchor="middle">${i===0?'Now':'Yr '+i}</text>`;
+  const line=(f,col,w)=>`<path d="${p.pts.map((q,i)=>(i?'L':'M')+x(q.m).toFixed(1)+' '+y(f(q)).toFixed(1)).join('')}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>`;
+  const e=p.pts[60],lab=[[e.s+e.v,'Total','var(--ink)'],[e.v,'Investing','var(--inv)'],[e.s,'Savings','var(--save)']].map(a=>({v:y(a[0]),t:a[1],c:a[2]}));
+  lab.sort((a,b)=>a.v-b.v);for(let i=1;i<lab.length;i++)if(lab[i].v-lab[i-1].v<18)lab[i].v=lab[i-1].v+18;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  svg.innerHTML=g+line(q=>q.s+q.v,'var(--ink)',2.5)+line(q=>q.v,'var(--inv)',3)+line(q=>q.s,'var(--save)',3)+lab.map(l=>`<text class="end" x="${W-R+8}" y="${l.v+5}" style="fill:${l.c}">${l.t}</text>`).join('');
+}
+const chartRO=new ResizeObserver(()=>{if(S.tab==='roadmap'&&S.unlocked)drawChart(project())});chartRO.observe($('#chart'));
+$('#v-roadmap').addEventListener('input',e=>{
+  const f=RF.find(([id])=>id===e.target.id);if(!f)return;const[id,k]=f,v=e.target.value;
+  if(id==='rIncome')S.settings.road.income=v===''?null:num(v);
+  else if(k==='save'||k==='invest')S.settings.split[k]=Math.max(0,Math.min(100,Math.round(num(v))));
+  else S.settings.road[k]=num(v);
+  saveSettings();
+  if(id==='rIncome')$('#rIncomeHint').textContent=S.settings.road.income==null?`From your ${mLabel(S.key)} budget`:'Your own figure (clear it to use your budget income)';
+  updateRoadmap();
+});
+
+/* ---------- savings goals ---------- */
+const GC=['#1d2bd8','#6a4fd6','#1595c9','#c2338a','#0f9d74','#c99400'];
+const goals=()=>S.settings.goals||(S.settings.goals=[]);
+function sim(pct,start,target){
+  const r=S.settings.road,inc0=r.income??sum(M().income,x=>x.amt);
+  let inc=inc0,b=num(start),hit=target>0&&b>=target?0:null,b60=b;
+  for(let i=1;i<=600;i++){
+    if(i>1&&(i-1)%12===0)inc*=1+num(r.grow)/100;
+    b=b*(1+num(r.saveRate)/1200)+inc*num(pct)/100;
+    if(i===60)b60=b;
+    if(target>0&&hit==null&&b>=target)hit=i;
+    if(i>=60&&(hit!=null||!(target>0)))break;
+  }
+  return{b60,hit,mo:inc0*num(pct)/100};
+}
+const whenLabel=m=>new Date(now.getFullYear(),now.getMonth()+m,1).toLocaleDateString('en-CA',{month:'short',year:'numeric'});
+const dur=m=>{if(!m)return 'already there';const y=Math.floor(m/12),mo=m%12;return [y?y+(y>1?' yrs':' yr'):'',mo?mo+(mo>1?' mos':' mo'):''].filter(Boolean).join(' ')};
+function renderGoals(){
+  const G=goals();
+  $('#goalList').innerHTML=(G.length?'<div class="gl gh2"><span>Goal</span><span>% of income</span><span>Target (optional)</span><span></span></div>':'<div class="empty" style="padding:14px 0"><p class="mut" style="margin:0 0 12px">No goals yet. All your savings are in one pot.</p><button class="btn" id="gStarter" type="button">Split my savings into two goals</button></div>')
+   +G.map(g=>`<div class="goal" data-gid="${esc(g.id)}"><div class="gl"><input type="text" data-gf="name" value="${esc(g.name)}" placeholder="e.g. Car or land" aria-label="Goal name"><span class="pct"><input type="number" data-gf="pct" value="${esc(g.pct)}" min="0" max="100" step="0.5" aria-label="Percent of income">%</span><input type="number" data-gf="target" value="${esc(g.target||'')}" min="0" step="100" placeholder="Target $" inputmode="decimal" aria-label="Target amount"><button class="x" type="button" data-gdel aria-label="Remove goal">×</button></div><div class="gres" data-gres></div></div>`).join('')
+   +'<div id="gGeneral"></div>';
+  updateGoals();
+  const st=$('#gStarter');if(st)st.onclick=()=>{const h=S.settings.split.save/2;goals().push({id:rid(),name:'Car or land',pct:h,target:0},{id:rid(),name:'',pct:h,target:0});saveSettings();renderGoals();$$('#goalList [data-gf=name]')[1]?.focus()};
+}
+function updateGoals(){
+  const G=goals(),sv=S.settings.split.save,used=Math.round(sum(G,g=>g.pct)*100)/100,rest=Math.round((sv-used)*100)/100,startS=num(S.settings.road.startS);
+  const s=$('#gSum');s.textContent=`${used}% of your ${sv}% savings assigned`+(rest<0?` (${-rest}% more than your saving %)`:'');s.className='small '+(rest<0?'neg':'mut');
+  const base=Math.max(sv,used)||1;
+  $('#gBar').innerHTML=G.map((g,i)=>`<span style="width:${Math.max(0,num(g.pct))/base*100}%;background:${GC[i%GC.length]}"></span>`).join('')+(rest>0?`<span style="width:${rest/base*100}%;background:var(--mut);opacity:.35"></span>`:'');
+  $$('#goalList .goal[data-gid]').forEach((el,i)=>{
+    const g=G[i];if(!g)return;const tg=num(g.target),r=sim(g.pct,0,tg),c=GC[i%GC.length];
+    el.querySelector('[data-gres]').innerHTML=`<i style="background:${c}"></i><span><b>${money(r.mo)}</b> a month → <b>${money0(r.b60)}</b> in 5 years</span>`
+      +(tg>0?`<span class="${r.hit!=null&&r.hit<=60?'ok':'mut'}">${r.hit==null?'Target not reached within 50 years':`Reaches ${money0(tg)} by ${whenLabel(r.hit)} (${dur(r.hit)})`}</span><div class="tb"><span style="width:${Math.min(100,r.b60/tg*100)}%;background:${c}"></span></div>`:'');
+  });
+  const gen=$('#gGeneral');if(!gen)return;
+  if(rest>0||startS>0){const r=sim(Math.max(0,rest),startS,0);
+    gen.innerHTML=`<div class="goal"><div class="gl"><span style="font-weight:600">General savings</span><span class="mut">${Math.max(0,rest)}%</span><span class="mut small">${[rest>0?'Not assigned to a goal yet':'',startS?'Includes '+money0(startS)+' already saved':''].filter(Boolean).join(' · ')}</span><span></span></div><div class="gres"><i style="background:var(--mut)"></i><span><b>${money(r.mo)}</b> a month → <b>${money0(r.b60)}</b> in 5 years</span></div></div>`}
+  else gen.innerHTML='';
+}
+$('#goalList').addEventListener('input',e=>{const t=e.target,f=t.dataset.gf;if(!f)return;const g=goals().find(x=>x.id===t.closest('[data-gid]').dataset.gid);if(!g)return;g[f]=f==='name'?t.value:num(t.value);saveSettings();updateGoals()});
+$('#goalList').addEventListener('click',e=>{const b=e.target.closest('[data-gdel]');if(!b)return;const id=b.closest('[data-gid]').dataset.gid;S.settings.goals=goals().filter(g=>g.id!==id);saveSettings();renderGoals()});
+$('#addGoal').onclick=()=>{const G=goals(),rest=Math.max(0,S.settings.split.save-sum(G,g=>g.pct));const id=rid();G.push({id,name:'',pct:rest,target:0});saveSettings();renderGoals();$(`[data-gid="${id}"] input`)?.focus()};
+
+/* ---------- insights ---------- */
+let insRange='month',insSrc='tx';
+$('#iRange').onclick=async e=>{const b=e.target.closest('button');if(!b)return;insRange=b.dataset.v;$$('#iRange button').forEach(x=>x.classList.toggle('on',x===b));if(insRange==='all')await loadAllMonths();renderInsights()};
+$('#iSrc').onclick=e=>{const b=e.target.closest('button');if(!b)return;insSrc=b.dataset.v;$$('#iSrc button').forEach(x=>x.classList.toggle('on',x===b));renderInsights()};
+function pie(data,size=220){
+  const tot=sum(data,d=>d.value);if(!tot)return '';
+  const c=size/2,r=c-4;let a=-Math.PI/2,out='';
+  if(data.length===1)return `<svg class="pie" viewBox="0 0 ${size} ${size}" role="img" aria-label="Pie chart"><circle cx="${c}" cy="${c}" r="${r}" fill="${data[0].color}"/><text x="${c}" y="${c+4}" text-anchor="middle">100%</text></svg>`;
+  for(const d of data){
+    const f=d.value/tot,b=a+f*Math.PI*2,large=f>.5?1:0;
+    out+=`<path d="M${c} ${c}L${(c+r*Math.cos(a)).toFixed(2)} ${(c+r*Math.sin(a)).toFixed(2)}A${r} ${r} 0 ${large} 1 ${(c+r*Math.cos(b)).toFixed(2)} ${(c+r*Math.sin(b)).toFixed(2)}Z" fill="${d.color}" stroke="var(--card)" stroke-width="2"><title>${esc(d.label)}: ${esc(money(d.value))}</title></path>`;
+    if(f>=.06){const m=(a+b)/2;out+=`<text x="${(c+r*.64*Math.cos(m)).toFixed(1)}" y="${(c+r*.64*Math.sin(m)+4).toFixed(1)}" text-anchor="middle">${Math.round(f*100)}%</text>`}
+    a=b;
+  }
+  return `<svg class="pie" viewBox="0 0 ${size} ${size}" role="img" aria-label="Pie chart">${out}</svg>`;
+}
+function legend(data){const tot=sum(data,d=>d.value);return `<div class="leg" style="margin-top:18px">${data.map(d=>`<div class="lr"><span class="n"><i style="background:${d.color}"></i>${esc(d.label)}</span><b>${esc(money(d.value))}</b><span class="p">${(d.value/tot*100).toFixed(1)}%</span><div class="b"><span style="width:${d.value/tot*100}%;background:${d.color}"></span></div></div>`).join('')}</div>`}
+function renderInsights(){
+  const ms=insRange==='month'?[M()]:Object.keys(S.months).sort().map(k=>S.months[k]);
+  const label=insRange==='month'?mLabel(S.key):'all months';
+  const by={},pl={};
+  ms.forEach(m=>{m.tx.forEach(t=>by[t.cat]=(by[t.cat]||0)+num(t.amt));m.items.forEach(i=>pl[i.cat]=(pl[i.cat]||0)+num(i.amt))});
+  const src=insSrc==='tx'?by:pl;
+  const data=Object.entries(src).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({label:k,value:v,color:catColor(k)}));
+  const tot=sum(data,d=>d.value);
+  $('#pieTitle').textContent=(insSrc==='tx'?'Spending':'Planned expenses')+' by category, '+label;
+  if(data.length){
+    $('#iHead').textContent=`${data[0].label} takes the biggest share: ${Math.round(data[0].value/tot*100)}% of ${money0(tot)} ${insSrc==='tx'?'spent':'planned'} in ${label}.`;
+    $('#pieBox').innerHTML=pie(data)+legend(data);
+  }else{
+    $('#iHead').textContent=insSrc==='tx'?`No transactions logged for ${label} yet.`:`No planned expenses for ${label} yet.`;
+    $('#pieBox').innerHTML=`<div class="empty"><p class="mut">${insSrc==='tx'?'Add transactions on the Budget tab and your pie chart appears here.':'Add expense items on the Budget tab to see your plan here.'}</p><a class="btn" href="#budget" style="display:inline-flex;align-items:center;text-decoration:none">Go to Budget</a></div>`;
+  }
+  const inc=sum(ms,m=>sum(m.income,x=>x.amt)),sp=S.settings.split;
+  const sd=SPL.map(([k,l],i)=>({label:l,value:inc*sp[k]/100,color:['#1d2bd8','#e8731a','#0b8a64'][i]})).filter(d=>d.value>0);
+  $('#splitPie').innerHTML=sd.length?`<div style="max-width:220px;margin:0 auto">${pie(sd,200)}</div>`+legend(sd):'<p class="mut">Add your income on the Budget tab.</p>';
+  const cats=[...new Set([...Object.keys(by),...Object.keys(pl)])].sort((a,b)=>Math.max(by[b]||0,pl[b]||0)-Math.max(by[a]||0,pl[a]||0));
+  const mx=Math.max(1,...cats.map(c=>Math.max(by[c]||0,pl[c]||0)));
+  $('#pvList').innerHTML=cats.length?cats.map(c=>{const s=by[c]||0,p=pl[c]||0;return `<div class="pv"><span style="font-weight:600">${esc(c)}</span><div class="t"><span style="width:${s/mx*100}%;background:${s>p?'var(--bad)':catColor(c)}"></span>${p?`<em style="left:calc(${p/mx*100}% - 2px)"></em>`:''}</div><span>${money0(s)} <span class="mut small">/ ${money0(p)}</span></span></div>`}).join(''):'<p class="mut">Nothing to compare yet.</p>';
+}
+
+/* ---------- boot ---------- */
+async function start(d){
+  if(d?.tab)S.tab=d.tab;if(d?.key)S.key=d.key;
+  window.claude?.hot?.snapshot?.(()=>({tab:S.tab,key:S.key}));
+  await connect();
+  let r;
+  try{r=await readDoc('settings')}catch(e){r={exists:false,cache:true,err:true}}
+  if(r.exists)S.settings={...DEF,...r.data,split:{...DEF.split,...r.data.split},road:{...DEF.road,...r.data.road}};
+  else if(r.err||r.cache){$('#lockTitle').textContent='Couldn’t reach your saved budget. Check your connection and reopen this page.';return}
+  else S.settings=structuredClone(DEF);
+  S.settings.pinHash?setLock('enter'):setLock('create');
+  if(S.mode!=='cloud')$('#lockMsg').textContent='';
+}
+const h=window.claude?.hot;
+h?.ready?h.ready(start):start(h?.data??{});
+}
+</script>
+</body>
+</html>
